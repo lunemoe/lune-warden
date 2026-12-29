@@ -35,6 +35,7 @@ for (const entry of ['account recovery', 'recovery-code login'] as const) {
     ctx.mock.method(StorageService.prototype, 'saveUser', async () => {});
     ctx.mock.method(StorageService.prototype, 'deleteRefreshTokensByUserId', async () => 0);
     ctx.mock.method(StorageService.prototype, 'createAuditLog', async () => {});
+    ctx.mock.method(StorageService.prototype, 'pruneAuditLogs', async () => {});
     ctx.mock.method(StorageService.prototype, 'getConfigValue', async () => null);
     ctx.mock.method(RateLimitService.prototype, 'checkLoginAttempt', async () => ({ allowed: true }));
     ctx.mock.method(RateLimitService.prototype, 'recordFailedLogin', async () => ({ locked: false }));

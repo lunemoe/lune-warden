@@ -1,3 +1,4 @@
+import { requireHttps } from './utils/transport';
 import { Env } from './types';
 import { NotificationsHub } from './durable/notifications-hub';
 import { BackupTransferRunner } from './durable/backup-transfer-runner';
@@ -78,11 +79,13 @@ async function ensureDatabaseInitialized(env: Env): Promise<void> {
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     void ctx;
+    const redirect = requireHttps(request);
+    if (redirect) return redirect;
     const normalizedRequest = normalizeRequestUrl(request);
     const requestPath = new URL(normalizedRequest.url).pathname;
 
     if (isWebVaultHidden(env) && !isBackendRequestPath(requestPath)) {
-      return webVaultNotFoundResponse(normalizedRequest);
+      return applyCors(normalizedRequest, webVaultNotFoundResponse(normalizedRequest), env);
     }
 
     const assetResponse = await maybeServeAsset(normalizedRequest, env);
