@@ -106,7 +106,15 @@ export function applyCors(
   // Security headers applied to every response.
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  const isWebAuthnFrameConnector = new URL(request.url).pathname === '/webauthn-connector.html';
+  const { protocol, pathname } = new URL(request.url);
+  if (protocol === 'https:') headers.set('Strict-Transport-Security', 'max-age=86400');
+  headers.set('Permissions-Policy', 'geolocation=(), microphone=(), payment=(), usb=()');
+  // Internal sync cache entries are versioned. Never let an intermediary or a
+  // browser replay a previous account's response from the public endpoint.
+  if (/^\/(?:api|identity|notifications|accounts|devices|auth-requests|webauthn|web-bootstrap|settings)(?:\/|$)/i.test(pathname)) {
+    headers.set('Cache-Control', 'private, no-store');
+  }
+  const isWebAuthnFrameConnector = pathname === '/webauthn-connector.html';
   if (isWebAuthnFrameConnector) {
     // Official desktop and browser clients render this exact endpoint inside a
     // 40px cross-origin iframe. The connector validates its parent before any
@@ -120,7 +128,7 @@ export function applyCors(
     headers.set('X-Frame-Options', 'DENY');
   }
   if (!isWebAuthnFrameConnector && !headers.has('Content-Security-Policy')) {
-    headers.set('Content-Security-Policy', "frame-ancestors 'none'; img-src 'self' data:");
+    headers.set('Content-Security-Policy', "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; img-src 'self' data:");
   }
   return new Response(response.body, {
     status: response.status,

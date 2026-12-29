@@ -437,3 +437,27 @@ test('automatic item-key repair preserves linked metadata and the intentional re
   assert.equal(await decryptStr(saved.fields![0].name!, itemEnc, itemMac), 'Linked username');
   assert.equal('lastKnownRevisionDate' in saved, false);
 });
+
+test('Two editors, outdated save 400, reopen and reapply 200', async (ctx) => {
+  const f = await fixture(ctx);
+  const path = `/api/ciphers/${id}`;
+  const read = async () => (await (await f.route(path, 'GET')).json()) as any;
+  const events: any[] = [];
+  ctx.mock.method(StorageService.prototype, 'createAuditLog', async (event: any) => { events.push(event); });
+  const cached = await read();
+  const newer = await encrypt('newer title');
+  const field = { type: 0, name: await encrypt('dummy field'), value: await encrypt('new value') };
+  const apply = (item: any) => f.route(path, 'PUT', { name:item.name, login:item.login, fields:[field], lastKnownRevisionDate:item.revisionDate });
+  assert.equal((await f.route(path, 'PUT', { name:newer, lastKnownRevisionDate:cached.revisionDate })).status, 200);
+  const stale = await apply(cached);
+  assert.equal(stale.status, 400);
+  assert.equal((await stale.json() as any).error, 'The client copy of this cipher is out of date. Resync the client and try again.');
+  const conflicts = events.filter((e) => e.action === 'cipher.update.conflict');
+  assert.equal(conflicts.length, 1);
+  assert.equal(conflicts[0].targetId, null);
+  assert.deepEqual(JSON.parse(conflicts[0].metadata), { reason: 'stale_revision' });
+  const reopened = await read();
+  assert.equal(reopened.name,newer);
+  assert.equal((await apply(reopened)).status,200);
+  const saved = await read(); assert.equal(saved.fields[0].value,field.value); assert.equal(saved.name,newer);
+});

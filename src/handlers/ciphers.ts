@@ -1033,6 +1033,17 @@ export async function handleCreateCipher(request: Request, env: Env, userId: str
   );
 }
 
+async function cipherConflict(
+  storage: StorageService, userId: string, reason: 'stale_revision' | 'concurrent_write'
+): Promise<Response> {
+  // Keep the Bitwarden error contract. Record no item ID, request, or field values.
+  await writeAuditEvent(storage, {
+    actorUserId: userId, action: 'cipher.update.conflict', category: 'data',
+    level: 'warn', metadata: { reason },
+  });
+  return errorResponse('The client copy of this cipher is out of date. Resync the client and try again.', 400);
+}
+
 // PUT /api/ciphers/:id
 export async function handleUpdateCipher(request: Request, env: Env, userId: string, id: string): Promise<Response> {
   const storage = new StorageService(env.DB);
@@ -1072,7 +1083,7 @@ export async function handleUpdateCipher(request: Request, env: Env, userId: str
   }
 
   if (isStaleCipherUpdate(existingCipher.updatedAt, incomingRevisionDate)) {
-    return errorResponse('The client copy of this cipher is out of date. Resync the client and try again.', 400);
+    return cipherConflict(storage, userId, 'stale_revision');
   }
 
   const nextType = Number(cipherData.type) || existingCipher.type;
@@ -1134,7 +1145,7 @@ export async function handleUpdateCipher(request: Request, env: Env, userId: str
   }
 
   if (!(await storage.updateCipherIfUnchanged(cipher, existingCipher.updatedAt))) {
-    return errorResponse('The client copy of this cipher is out of date. Resync the client and try again.', 400);
+    return cipherConflict(storage, userId, 'concurrent_write');
   }
   // Rejected updates must not modify attachment metadata either.
   await syncIncomingAttachmentMetadata(storage, cipher.id, cipherData);
